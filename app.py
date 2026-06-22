@@ -135,6 +135,31 @@ HTML_TEMPLATE = """
             display: none;
         }
 
+        .btn-export {
+            background: transparent;
+            color: var(--text-primary);
+            border: 1px solid var(--card-border);
+            padding: 0.75rem 1.5rem;
+            border-radius: 12px;
+            font-family: var(--font-display);
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .btn-export:hover {
+            background: rgba(255, 255, 255, 0.05);
+            border-color: rgba(255, 255, 255, 0.2);
+            transform: translateY(-2px);
+        }
+
+        .btn-export:active {
+            transform: translateY(0);
+        }
+
         @keyframes spin {
             from { transform: rotate(0deg); }
             to { transform: rotate(360deg); }
@@ -245,6 +270,18 @@ HTML_TEMPLATE = """
             color: #fff;
         }
 
+        .btn-copy {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--card-border);
+            color: var(--text-primary);
+        }
+
+        .btn-copy:hover {
+            background: rgba(255, 255, 255, 0.15);
+            border-color: rgba(255, 255, 255, 0.25);
+            transform: translateY(-2px);
+        }
+
         .btn-twitter {
             background: var(--twitter);
         }
@@ -306,11 +343,17 @@ HTML_TEMPLATE = """
                 <div class="subtitle">Real-time BigQuery release notes & social sharer</div>
             </div>
         </div>
-        <button id="refresh-btn" class="btn-refresh" onclick="fetchNotes()">
-            <i class="fa-solid fa-arrows-rotate btn-text-icon"></i>
-            <i class="fa-solid fa-spinner spinner"></i>
-            <span>Refresh</span>
-        </button>
+        <div class="header-actions" style="display: flex; gap: 0.75rem;">
+            <button id="export-btn" class="btn-export" onclick="exportToCSV()" style="display: none;">
+                <i class="fa-solid fa-file-csv"></i>
+                <span>Export CSV</span>
+            </button>
+            <button id="refresh-btn" class="btn-refresh" onclick="fetchNotes()">
+                <i class="fa-solid fa-arrows-rotate btn-text-icon"></i>
+                <i class="fa-solid fa-spinner spinner"></i>
+                <span>Refresh</span>
+            </button>
+        </div>
     </header>
 
     <main id="content-area">
@@ -326,7 +369,9 @@ HTML_TEMPLATE = """
     </footer>
 
     <script>
-        // Clean and prepare texts for social sharing
+        let currentNotes = [];
+
+        // Clean and prepare texts for social sharing / copy / CSV
         function cleanTextForSharing(title, contentHtml) {
             // Create a temp element to strip HTML tags from content
             const tempDiv = document.createElement('div');
@@ -334,8 +379,57 @@ HTML_TEMPLATE = """
             let text = tempDiv.textContent || tempDiv.innerText || "";
             
             // Limit characters and append title
-            const fullText = `${title}: ${text}`;
+            const fullText = title ? `${title}: ${text}` : text;
             return fullText.replace(/\s+/g, ' ').trim();
+        }
+
+        function copyToClipboard(title, contentHtml, link, buttonEl) {
+            const rawText = cleanTextForSharing(title, contentHtml);
+            const textToCopy = `${rawText}\n\nRead more: ${link}`;
+            
+            navigator.clipboard.writeText(textToCopy).then(() => {
+                const originalHtml = buttonEl.innerHTML;
+                buttonEl.innerHTML = `<i class="fa-solid fa-check" style="color: var(--success)"></i> Copied!`;
+                buttonEl.style.borderColor = "var(--success)";
+                setTimeout(() => {
+                    buttonEl.innerHTML = originalHtml;
+                    buttonEl.style.borderColor = "";
+                }, 2000);
+            }).catch(err => {
+                alert("Failed to copy text: " + err);
+            });
+        }
+
+        function exportToCSV() {
+            if (!currentNotes || currentNotes.length === 0) return;
+
+            // Define CSV headers
+            const headers = ["Title", "Published Date", "Link", "Content"];
+            
+            // Map notes to rows and handle CSV escaping (wrapping with double quotes, escaping double quotes)
+            const rows = currentNotes.map(note => {
+                const cleanContent = cleanTextForSharing("", note.content); // strip HTML
+                return [
+                    note.title,
+                    note.published,
+                    note.link,
+                    cleanContent
+                ].map(val => `"${val.replace(/"/g, '""')}"`);
+            });
+
+            // Combine headers and rows
+            const csvContent = [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
+            
+            // Create a blob and trigger download
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.setAttribute("href", url);
+            link.setAttribute("download", `bigquery_release_notes_${new Date().toISOString().split('T')[0]}.csv`);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
         }
 
         function shareTwitter(title, contentHtml, link) {
@@ -358,10 +452,12 @@ HTML_TEMPLATE = """
 
         async function fetchNotes() {
             const refreshBtn = document.getElementById('refresh-btn');
+            const exportBtn = document.getElementById('export-btn');
             const contentArea = document.getElementById('content-area');
             
             refreshBtn.classList.add('loading');
             refreshBtn.disabled = true;
+            if (exportBtn) exportBtn.style.display = 'none';
 
             try {
                 const response = await fetch('/api/notes');
@@ -375,7 +471,11 @@ HTML_TEMPLATE = """
                     return;
                 }
 
-                renderNotes(data.notes);
+                currentNotes = data.notes || [];
+                renderNotes(currentNotes);
+                if (exportBtn && currentNotes.length > 0) {
+                    exportBtn.style.display = 'flex';
+                }
             } catch (error) {
                 showError("Failed to load release notes. Please check your internet connection.");
             } finally {
@@ -414,6 +514,9 @@ HTML_TEMPLATE = """
                             ${note.content}
                         </div>
                         <div class="note-actions">
+                            <button class="btn-social btn-copy" onclick="copyToClipboard('${escapedTitle}', '${escapedContent}', '${escapedLink}', this)">
+                                <i class="fa-regular fa-copy"></i> Copy
+                            </button>
                             <button class="btn-social btn-twitter" onclick="shareTwitter('${escapedTitle}', '${escapedContent}', '${escapedLink}')">
                                 <i class="fa-brands fa-x-twitter"></i> Tweet
                             </button>
