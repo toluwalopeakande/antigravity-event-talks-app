@@ -26,10 +26,13 @@ HTML_TEMPLATE = """
     <style>
         :root {
             --bg-gradient: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+            --header-bg: rgba(15, 23, 42, 0.4);
             --card-bg: rgba(30, 41, 59, 0.7);
             --card-border: rgba(255, 255, 255, 0.08);
+            --badge-bg: rgba(255, 255, 255, 0.05);
             --text-primary: #f8fafc;
             --text-secondary: #94a3b8;
+            --text-content: #cbd5e1;
             --accent: #6366f1;
             --accent-hover: #4f46e5;
             --success: #10b981;
@@ -37,6 +40,21 @@ HTML_TEMPLATE = """
             --linkedin: #0a66c2;
             --font-display: 'Outfit', sans-serif;
             --font-sans: 'Plus Jakarta Sans', sans-serif;
+            --btn-hover-bg: rgba(255, 255, 255, 0.05);
+        }
+
+        html[data-theme="light"] {
+            --bg-gradient: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+            --header-bg: rgba(255, 255, 255, 0.4);
+            --card-bg: rgba(255, 255, 255, 0.7);
+            --card-border: rgba(15, 23, 42, 0.08);
+            --badge-bg: rgba(0, 0, 0, 0.05);
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --text-content: #334155;
+            --accent: #4f46e5;
+            --accent-hover: #3730a3;
+            --btn-hover-bg: rgba(0, 0, 0, 0.05);
         }
 
         * {
@@ -54,6 +72,7 @@ HTML_TEMPLATE = """
             display: flex;
             flex-direction: column;
             align-items: center;
+            transition: background 0.3s ease, color 0.3s ease;
         }
 
         header {
@@ -64,11 +83,12 @@ HTML_TEMPLATE = """
             justify-content: space-between;
             align-items: center;
             backdrop-filter: blur(12px);
-            background: rgba(15, 23, 42, 0.4);
+            background: var(--header-bg);
             padding: 1.5rem 2rem;
             border-radius: 20px;
             border: 1px solid var(--card-border);
             box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+            transition: background 0.3s ease, border-color 0.3s ease;
         }
 
         .logo-container {
@@ -151,12 +171,37 @@ HTML_TEMPLATE = """
         }
 
         .btn-export:hover {
-            background: rgba(255, 255, 255, 0.05);
-            border-color: rgba(255, 255, 255, 0.2);
+            background: var(--btn-hover-bg);
+            border-color: var(--card-border);
             transform: translateY(-2px);
         }
 
         .btn-export:active {
+            transform: translateY(0);
+        }
+
+        .btn-theme {
+            background: transparent;
+            color: var(--text-primary);
+            border: 1px solid var(--card-border);
+            width: 2.75rem;
+            height: 2.75rem;
+            border-radius: 12px;
+            font-size: 1.1rem;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .btn-theme:hover {
+            background: var(--btn-hover-bg);
+            border-color: var(--card-border);
+            transform: translateY(-2px);
+        }
+
+        .btn-theme:active {
             transform: translateY(0);
         }
 
@@ -216,23 +261,24 @@ HTML_TEMPLATE = """
             font-size: 1.25rem;
             font-weight: 600;
             line-height: 1.4;
-            color: #fff;
+            color: var(--text-primary);
         }
 
         .note-date {
             font-size: 0.85rem;
             color: var(--text-secondary);
-            background: rgba(255, 255, 255, 0.05);
+            background: var(--badge-bg);
             padding: 0.35rem 0.75rem;
             border-radius: 30px;
-            border: 1px solid rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--card-border);
             white-space: nowrap;
+            transition: background 0.3s ease, border-color 0.3s ease;
         }
 
         .note-content {
             font-size: 0.95rem;
             line-height: 1.6;
-            color: #cbd5e1;
+            color: var(--text-content);
         }
 
         .note-content a {
@@ -271,14 +317,14 @@ HTML_TEMPLATE = """
         }
 
         .btn-copy {
-            background: rgba(255, 255, 255, 0.05);
+            background: var(--badge-bg);
             border: 1px solid var(--card-border);
             color: var(--text-primary);
         }
 
         .btn-copy:hover {
-            background: rgba(255, 255, 255, 0.15);
-            border-color: rgba(255, 255, 255, 0.25);
+            background: var(--btn-hover-bg);
+            border-color: var(--card-border);
             transform: translateY(-2px);
         }
 
@@ -343,7 +389,10 @@ HTML_TEMPLATE = """
                 <div class="subtitle">Real-time BigQuery release notes & social sharer</div>
             </div>
         </div>
-        <div class="header-actions" style="display: flex; gap: 0.75rem;">
+        <div class="header-actions" style="display: flex; gap: 0.75rem; align-items: center;">
+            <button id="theme-toggle" class="btn-theme" onclick="toggleTheme()" aria-label="Toggle Theme">
+                <i class="fa-solid fa-moon"></i>
+            </button>
             <button id="export-btn" class="btn-export" onclick="exportToCSV()" style="display: none;">
                 <i class="fa-solid fa-file-csv"></i>
                 <span>Export CSV</span>
@@ -450,6 +499,22 @@ HTML_TEMPLATE = """
             window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${encodedUrl}`, '_blank');
         }
 
+        function toggleTheme() {
+            const html = document.documentElement;
+            const themeBtn = document.getElementById('theme-toggle');
+            const currentTheme = html.getAttribute('data-theme') || 'dark';
+            
+            if (currentTheme === 'dark') {
+                html.setAttribute('data-theme', 'light');
+                themeBtn.innerHTML = `<i class="fa-solid fa-sun"></i>`;
+                localStorage.setItem('theme', 'light');
+            } else {
+                html.removeAttribute('data-theme');
+                themeBtn.innerHTML = `<i class="fa-solid fa-moon"></i>`;
+                localStorage.setItem('theme', 'dark');
+            }
+        }
+
         async function fetchNotes() {
             const refreshBtn = document.getElementById('refresh-btn');
             const exportBtn = document.getElementById('export-btn');
@@ -541,8 +606,21 @@ HTML_TEMPLATE = """
             `;
         }
 
-        // Initial fetch on page load
-        document.addEventListener('DOMContentLoaded', fetchNotes);
+        // Set initial theme and load notes
+        document.addEventListener('DOMContentLoaded', () => {
+            const savedTheme = localStorage.getItem('theme') || 'dark';
+            const html = document.documentElement;
+            const themeBtn = document.getElementById('theme-toggle');
+            
+            if (savedTheme === 'light') {
+                html.setAttribute('data-theme', 'light');
+                if (themeBtn) themeBtn.innerHTML = `<i class="fa-solid fa-sun"></i>`;
+            } else {
+                html.removeAttribute('data-theme');
+                if (themeBtn) themeBtn.innerHTML = `<i class="fa-solid fa-moon"></i>`;
+            }
+            fetchNotes();
+        });
     </script>
 </body>
 </html>
